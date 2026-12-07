@@ -19,7 +19,8 @@
 //
 // 零依赖，只用 node 内置模块。
 // =============================================================================
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 // ── 角标语法（v0.4 定义 · v0.6 对齐 wiki-collect-v2）────────────────────────
 //   〔Qx-nn〕—— 账本条目 ID 原样（如 `Q1-01`、`Q4-17`）；**全角六角括号**（U+3014 / U+3015）。
@@ -330,6 +331,8 @@ if (isMain) {
     process.exit(2);
   }
   const outPath = argOf('--out') ?? draftPath.replace(/04_草稿/, '06_发布版');
+  // 多页文档集：草稿在 `04_草稿/<页>.md`，发布版在 `06_发布版/<页>.md` —— 目录可能还不存在（v0.6）
+  mkdirSync(dirname(outPath), { recursive: true });
   const { text, stats, advisories } = publish(readFileSync(draftPath, 'utf8'), {
     status: argOf('--status') ?? 'active',
   });

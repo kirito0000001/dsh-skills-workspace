@@ -13,6 +13,7 @@
 - **`check.mjs --topic … --tier daily|improved`**：`05_复述测试.md` 只在改进档必需；日常档缺它打 `n/a`，不再误判为不交付。
 - **`check.mjs --genre plugin --page <类型>`**：功能文档三查（一页一 H1／参考页五节／非总览页回链）。
 - **`check.mjs --list`**：打印已实现规则，SKILL 里不再抄清单。
+- **多页文档集产物约定**：`04_草稿/<编号>_<标题>.md` → `06_发布版/…`，`publish.mjs` 自动建目录（试跑撞出来的：目标目录不存在直接 ENOENT）。
 
 ### 输入契约
 
