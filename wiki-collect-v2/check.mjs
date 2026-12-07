@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-const VERSION = "2.3.3";
+const VERSION = "2.3.4";
 const STATUS = ["一手已核", "自测", "二手线索", "待复审", "已推翻"];
 const ENTRY_COLS = ["ID", "断言", "定位", "状态", "证据", "矛盾"];
 const OPTIONAL_COLS = ["版本", "变更"];
