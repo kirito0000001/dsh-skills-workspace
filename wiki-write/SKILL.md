@@ -100,7 +100,7 @@ whenToUse: 已有素材账本（或一批材料）要落成成稿时；已有草
 | **R0 定读者与主线** | 写出一句"本文承诺：让 <读者> 能 <动作/判断>" | 草稿顶部一行（写完删） | 写不出 → 停，回选题卡 |
 | **R1 核目录 + 节内重排** | 先对 `目录规划.md`：每节那一个问题答没答、账本 ID 够不够、缺什么；**然后**才做节内的去耦合与结论先行 | 偏离清单（进 `07_交付说明.md`） | 见 `重构.md` |
 | **R2 成文** | 按**文体骨架**写 | `04_草稿.md`（校对版） | 骨架见 §10 路由 |
-| **R3 自查** | §7 反向自查 + 账本状态核对 | 同上 | 断言回不到 `Qx-nn` → 停 |
+| **R3 自查** | §7 反向自查 + **角标回指机检**：`node tools/check.mjs --draft 04_草稿.md` | 同上 | 断言回不到 `Qx-nn` → 停 |
 | **R4 验收** | **零上下文复述测试** | `05_复述测试.md` | **未过不交付** |
 
 **R2 的默认动作**：先把提纲写成"每节一句话"，再扩写。**先写结论，再补背景** —— 别按你做事的时间顺序写。
@@ -262,7 +262,11 @@ review_cycle: 30d
 ```
 node tools/publish.mjs --draft 04_草稿.md                 # 生成发布版（并自检结构完好性）
 node tools/publish.mjs --verify 04_草稿.md 06_发布版.md    # 不变式 + 结构完好性
-node tools/check.mjs --file 06_发布版.md --genre readme   # 成稿级规则检查（只覆盖 6 条，见下）
+node tools/check.mjs --draft 04_草稿.md                     # 角标回指：每个 〔Qx-nn〕 都要在账本里有行（WRC-17）
+node tools/check.mjs --file 06_发布版.md --genre readme       # 成稿级规则检查（清单见下）
+node tools/check.mjs --file <页>.md --genre plugin --page reference   # 功能文档：参考页五节 / 回链 / H1
+node tools/check.mjs --topic <专题目录> [--tier daily|improved]      # 专题级
+node tools/check.mjs --list                                # 已实现哪些规则、各管什么
 node tools/gen-contract.mjs .                             # 只在规则正文改过之后才需要
 ```
 

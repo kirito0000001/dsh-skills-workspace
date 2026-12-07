@@ -16,11 +16,14 @@
 //
 // ── 零依赖 ────────────────────────────────────────────────────────────────────
 // 用法：
-//   node tools/check.mjs --file <成稿.md> --genre <readme|wiki>   # 查一份成稿
-//   node tools/check.mjs --topic <专题目录>                        # 查专题级（WVR-01）
-//   node tools/check.mjs --selftest                                # 只跑自检
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+//   node tools/check.mjs --file <成稿.md> --genre <readme|wiki|tech>     # 查一份成稿
+//   node tools/check.mjs --file <页.md> --genre plugin --page <类型>      # 功能文档（教程/操作/参考/解释/overview）
+//   node tools/check.mjs --draft <04_草稿.md> [--ledger <账本>]           # WRC-17 角标回指
+//   node tools/check.mjs --topic <专题目录> [--tier daily|improved]       # 查专题级
+//   node tools/check.mjs --list                                          # 列出已实现的规则
+//   node tools/check.mjs --selftest                                      # 只跑自检
+import { readFileSync, existsSync } from 'node:fs';
+import { join, dirname, basename } from 'node:path';
 
 const FM = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
@@ -429,6 +432,77 @@ export function wrc16(text) {
   return out;
 }
 
+/** `WRC-17`（v0.6 新增）：正文里每个账本角标都要能在账本里找到同名 ID 行。
+ *  ⛔ 为什么需要：`publish.mjs` 只负责**删角标**，不负责**角标是否真实存在** ——
+ *     拼错一个 ID、或引用了已被删掉的条目，发布版照样干净，读者也看不出来，**但"每句都能查到出处"已经断了**。
+ *  ⚠️ 带册名的角标（`〔01b Q1-01〕`）只在册名与账本自身册名一致时检查；别的册不在这次入参里，按 `n/a` 计数。
+ *  @param book 账本文件名第一段（如 `01b`），用于认册名 */
+export function wrc17(draftText, ledgerText, book) {
+  const out = [];
+  const ids = new Set();
+  for (const line of ledgerText.split(/\r?\n/)) {
+    const m = /^\|\s*`?([QABC]\d{0,2}-\d{2})`?\s*\|/.exec(line);
+    if (m) ids.add(m[1]);
+  }
+  const RE = /〔(?:(\d{2}[a-z]?) )?([QABC]\d{0,2}-\d{2})〕/g;
+  let skipped = 0;
+  draftText.split(/\r?\n/).forEach((line, i) => {
+    for (const m of line.matchAll(RE)) {
+      if (m[1] && m[1] !== book) { skipped += 1; continue; }
+      if (!ids.has(m[2])) {
+        out.push({ sev: 'major', id: 'WRC-17', line: i + 1,
+          why: `角标 ${m[0]} 在账本里找不到同名 ID 行`,
+          ev: `账本共 ${ids.size} 条；拼错或引用了已删除的条目 —— "每条断言能查到出处"在这一处已经断了` });
+      }
+    }
+  });
+  out.skipped = skipped;
+  return out;
+}
+
+/** `WRT-FD-S01`：文件只有一个 H1（功能文档的多页骨架靠它做索引）。 */
+export function fdS01(text) {
+  const out = [];
+  let fenced = false;
+  const h1 = [];
+  text.split(/\r?\n/).forEach((l, i) => {
+    if (/^\s*(```|~~~)/.test(l)) { fenced = !fenced; return; }
+    if (fenced) return;
+    if (/^#\s+\S/.test(l)) h1.push({ i, l });
+  });
+  if (h1.length === 0) out.push({ sev: 'major', id: 'WRT-FD-S01', line: 1, why: '整页没有 H1', ev: '多页文档集里每页靠 H1 被索引' });
+  else if (h1.length > 1) out.push({ sev: 'major', id: 'WRT-FD-S01', line: h1[1].i + 1,
+    why: `一页出现 ${h1.length} 个 H1（第二个：${h1[1].l.trim().slice(0, 40)}）`, ev: '一页一个 H1；其余降到 ##' });
+  return out;
+}
+
+/** `WRT-FD-S02`：参考页五个二级小节是闭集（入口／配置项／默认值／限制／失败与报错）。
+ *  某项确实没有 → 写"无"也算存在；**缺整节**才报。 */
+export function fdS02(text) {
+  const need = ['入口', '配置项', '默认值', '限制', '失败与报错'];
+  const have = new Set();
+  let fenced = false;
+  for (const l of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(l)) { fenced = !fenced; continue; }
+    if (fenced) continue;
+    const m = /^##\s*(?:\d+[.、]\s*)?(.+?)\s*$/.exec(l);
+    if (!m) continue;
+    for (const n of need) if (m[1].startsWith(n)) have.add(n);
+  }
+  const miss = need.filter(n => !have.has(n));
+  if (miss.length === 0) return [];
+  return [{ sev: 'major', id: 'WRT-FD-S02', line: 1,
+    why: `参考页缺小节：${miss.join(' / ')}`,
+    ev: '参考页靠这五节被查；确实没有就写"无"，缺整节 = 读者查不到那一项' }];
+}
+
+/** `WRT-FD-S03`：非总览页必须有指回总览的链接。 */
+export function fdS03(text) {
+  if (/\[[^\]]*返回总览[^\]]*\]\(|\]\s*\([^)]*(?:README\.md|index\.md)/.test(text)) return [];
+  return [{ sev: 'major', id: 'WRT-FD-S03', line: 1,
+    why: '没有指回总览页的链接', ev: '页首或页尾加 `[返回总览](README.md)`；没有回链，读者在第三层就迷路' }];
+}
+
 /** `WVR-19`（**跨文件**）：复述测试里标了「**材料缺**」的 P0 ⇒ `07_交付说明.md` 必须留白。
  *  ⛔ 实测撞出来的：一轮技术文档的两条 P0 里，**有一条根因在材料**（材料里根本没有那个信息），
  *     **改稿解决不了** —— 编一段就是凭印象补事实。而 `WVR-19` 当时只写「P0 必须修完」，
@@ -603,6 +677,28 @@ const FIXTURES = [
   { rule: 'WVR-19', name: '负12 ⛔ 没标「材料缺」时本条不适用（防误报）',
     text: '## 处置\n\n- [x] P0-1 补一段前提\n',
     set: ['# 交付说明\n\n正文\n'], want: [] },
+  // ── v0.6：角标回指（`WRC-17`）与功能文档三型（`WRT-FD-*`）──────────────────
+  { rule: 'WRC-17', name: '正1 角标能在账本里找到同名行',
+    text: '同步是增量的〔Q1-01〕，超时 30 秒〔Q2-07〕。\n',
+    set: ['| ID | 断言 |\n| --- | --- |\n| Q1-01 | 增量 |\n| Q2-07 | 30 秒 |\n', undefined], want: [] },
+  { rule: 'WRC-17', name: '负1 ⛔ 角标指向不存在的条目（拼错／已删）',
+    text: '同步是增量的〔Q9-99〕。\n',
+    set: ['| ID | 断言 |\n| --- | --- |\n| Q1-01 | 增量 |\n', undefined], want: ['major'] },
+  { rule: 'WRC-17', name: '负2 别的册的角标不在本册账本里查（n/a，不误报）',
+    text: '见〔01b Q1-01〕。\n',
+    set: ['| ID | 断言 |\n| --- | --- |\n| Q1-01 | 增量 |\n', '02'], want: [] },
+  { rule: 'WRT-FD-S01', name: '正1 一页一个 H1',
+    text: '# 同步\n\n## 做什么\n', set: [], want: [] },
+  { rule: 'WRT-FD-S01', name: '负1 ⛔ 一页两个 H1（索引会指错）',
+    text: '# 同步\n\n# 导出\n', set: [], want: ['major'] },
+  { rule: 'WRT-FD-S02', name: '正1 参考页五节齐全',
+    text: '## 入口\n\n## 配置项\n\n## 默认值\n\n## 限制\n\n## 失败与报错\n', set: [], want: [] },
+  { rule: 'WRT-FD-S02', name: '负1 ⛔ 参考页缺两节',
+    text: '## 入口\n\n## 配置项\n\n## 默认值\n', set: [], want: ['major'] },
+  { rule: 'WRT-FD-S03', name: '正1 有回总览的链接',
+    text: '# 同步\n\n[返回总览](README.md)\n', set: [], want: [] },
+  { rule: 'WRT-FD-S03', name: '负1 ⛔ 没有回链',
+    text: '# 同步\n\n正文。\n', set: [], want: ['major'] },
 ];
 
 export function selftest() {
@@ -675,11 +771,39 @@ function runRule(rule, text, set, flags) {
     case 'WVR-06': return wvr06(text);
     case 'WVR-20': return wvr20(text);
     case 'WRC-16': return wrc16(text);
+    case 'WRC-17': return wrc17(text, (set && set.length) ? (set[0] ?? '') : '', (set && set.length > 1) ? set[1] : undefined);
+    case 'WRT-FD-S01': return fdS01(text);
+    case 'WRT-FD-S02': return fdS02(text);
+    case 'WRT-FD-S03': return fdS03(text);
     // `WVR-19` 是**跨文件**的：`text` = 复述测试，`set[0]` = 交付说明（不给 = null）
     case 'WVR-19': return wvr19Topic(text, (set && set.length) ? (set[0] ?? null) : null);
     default: throw new Error('未知规则 ' + rule);
   }
 }
+
+// ── 已实现的规则清单（`--list` 打印；新增规则时同步这里）────────────────────────
+const IMPLEMENTED = [
+  ['WRT-RM-S11', 'README：标题不深于三级'],
+  ['WRT-RM-S12', 'README：图片必须有 alt'],
+  ['WRT-RM-S13', 'README：维护者/致谢段名闭集'],
+  ['WWK-S02', '设定集：type 六值闭集'],
+  ['WWK-S06', '设定集：## 不是 / ## 未知 必须存在'],
+  ['WWK-S08', '设定集：废案必须进标题'],
+  ['WRT-TA-S10', '技术文章：二级标题不取自空词闭集'],
+  ['WRT-TA-S01', '技术文章：中文禁用词表 §2（advisory）'],
+  ['WRT-TA-S07', '技术文章：结尾至少一个链接（advisory）'],
+  ['WRT-TA-S11', '技术文章：文首声明 five 分型之一'],
+  ['WRT-FD-S01', '功能文档：一页一个 H1'],
+  ['WRT-FD-S02', '功能文档：参考页五节齐全'],
+  ['WRT-FD-S03', '功能文档：非总览页必须回链总览'],
+  ['WRC-16', '交叉引用不指措辞'],
+  ['WRC-17', '角标必须能在账本里找到同名行'],
+  ['WVR-01', '复述测试三级时间盒与实测耗时四格齐全'],
+  ['WVR-02', '复述测试每条判据带定位与原话'],
+  ['WVR-06', '第三类项只能在「仅记录」节'],
+  ['WVR-19', '材料缺 ⇒ 交付说明必须留白'],
+  ['WVR-20', '交付说明「落地」三样齐全'],
+];
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -699,22 +823,57 @@ if (isMain) {
   console.log(`selftest: OK（${checks} 项断言，${FIXTURES.length} 个夹具）`);
   if (argv.includes('--selftest')) process.exit(0);
 
+  if (argv.includes('--list')) {
+    for (const [id, what] of IMPLEMENTED) console.log(`  ${id.padEnd(14)} ${what}`);
+    process.exit(0);
+  }
+
+  // ── 角标回指（v0.6 · `WRC-17`）：草稿里的每个角标都要在账本里有对应行 ────────
+  const draft = argOf('--draft');
   const file = argOf('--file');
+
+  if (draft) {
+    if (!existsSync(draft)) { console.error(`⛔ 工具故障：草稿读不到 ${draft}`); process.exit(3); }
+    const ledger = argOf('--ledger') || join(dirname(draft), '01_素材账本.md');
+    if (!existsSync(ledger)) {
+      console.error(`⛔ 工具故障：找不到账本 ${ledger} —— 用 --ledger 指定`);
+      process.exit(3);
+    }
+    const book = (basename(ledger).match(/^(\d{2}[a-z]?)_/) || [])[1];
+    const found = wrc17(readFileSync(draft, 'utf8'), readFileSync(ledger, 'utf8'), book);
+    for (const f of found) console.log(`  [${f.sev}] ${f.id} @ ${draft}:${f.line}\n      ${f.why}\n      证据：${f.ev}`);
+    if (found.skipped) console.log(`  n/a: WRC-17（${found.skipped} 处带别册名的角标，不在本册账本里查）`);
+    const maj = found.filter(f => f.sev === 'major').length;
+    console.log(`checked: ${draft}（角标回指 ${ledger}）`);
+    console.log(`found ${found.length} (major=${maj} advisory=0 info=0)`);
+    process.exit(maj > 0 ? 1 : 0);
+  }
+
   const topic = argOf('--topic');
   const genre = argOf('--genre') || 'readme';
 
   // ── 专题级模式（v0.5）：查 `05_复述测试.md` 与 `07_交付说明.md` ──────────────
   // ⭐ 这两份是**本技能自己规定必须产出的**，在加这个模式之前**从来没有执行者**。
   if (topic) {
+    const tier = argOf('--tier') || 'daily';
+    if (!['daily', 'improved'].includes(tier)) {
+      console.error(`⛔ 用法错：--tier 只接受 daily|improved，实得 ${tier}`);
+      process.exit(2);
+    }
     if (!existsSync(topic)) { console.error(`⛔ 工具故障：专题目录不存在 ${topic}`); process.exit(3); }
     const found = [];
     const p05 = join(topic, '05_复述测试.md');
     const p07 = join(topic, '07_交付说明.md');
     const p04 = join(topic, '04_草稿.md');
     if (!existsSync(p05)) {
-      found.push({ sev: 'major', id: 'WVR-01', file: p05, line: 1,
-        why: '专题目录里没有 `05_复述测试.md` —— 交付前必须存在一份',
-        ev: 'WVR-01：缺即未通过' });
+      // ⛔ v0.6：`05_复述测试.md` **只在改进档**（`SKILL.md` §0）—— 日常档缺它不是缺陷。
+      if (tier === 'improved') {
+        found.push({ sev: 'major', id: 'WVR-01', file: p05, line: 1,
+          why: '改进档缺少 `05_复述测试.md` —— 这一档必须交一份',
+          ev: 'WVR-01：缺即未通过' });
+      } else {
+        console.log('  n/a: WVR-01（日常档不要求复述测试；要查加 --tier improved）');
+      }
     } else {
       const t = readFileSync(p05, 'utf8');
       for (const f of [...wvr01(t), ...wvr02(t), ...wvr06(t)]) found.push({ ...f, file: p05 });
@@ -735,15 +894,16 @@ if (isMain) {
     for (const f of found) console.log(`  [${f.sev}] ${f.id} @ ${f.file}:${f.line}\n      ${f.why}\n      证据：${f.ev}`);
     const maj = found.filter(f => f.sev === 'major').length;
     const adv = found.filter(f => f.sev === 'advisory').length;
-    console.log(`checked: ${topic}（专题级：05_复述测试 · 07_交付说明 · 04_草稿的交叉引用）`);
+    console.log(`checked: ${topic}（专题级 · ${tier}：05_复述测试 · 07_交付说明 · 04_草稿的交叉引用）`);
     console.log(`found ${found.length} (major=${maj} advisory=${adv} info=0)`);
     process.exit(maj > 0 ? 1 : 0);
   }
 
   if (!file) {
-    console.error('用法：node tools/check.mjs --file <成稿.md> [--genre readme|wiki|tech]');
-    console.error('      node tools/check.mjs --topic <专题目录>   # 查 05_复述测试.md / 07_交付说明.md');
-    console.error('      node tools/check.mjs --selftest');
+    console.error('用法：node tools/check.mjs --file <成稿.md> [--genre readme|wiki|tech|plugin] [--page <类型>]');
+    console.error('      node tools/check.mjs --draft <04_草稿.md> [--ledger <账本>]   # 角标回指');
+    console.error('      node tools/check.mjs --topic <专题目录> [--tier daily|improved]');
+    console.error('      node tools/check.mjs --list | --selftest');
     process.exit(2);
   }
   if (!existsSync(file)) {
@@ -761,6 +921,18 @@ if (isMain) {
     findings.push(...wwkS06(text), ...wwkS08(text));
     if (/^-\s*type[：:]/m.test(text)) findings.push(...wwkS02(text, cs));
     else na.push('WWK-S02（本条无 `type` 字段）');
+  } else if (genre === 'plugin') {
+    // 功能文档（v0.6）：`--page overview|tutorial|howto|reference|explanation`
+    const page = argOf('--page') || 'page';
+    if (!['overview', 'tutorial', 'howto', 'reference', 'explanation', 'page'].includes(page)) {
+      console.error(`⛔ 用法错：--page 只接受 overview|tutorial|howto|reference|explanation，实得 ${page}`);
+      process.exit(2);
+    }
+    findings.push(...fdS01(text));
+    if (page !== 'overview') findings.push(...fdS03(text));
+    else na.push('WRT-FD-S03 / S02（总览页是回链的终点，不要求回自己）');
+    if (page === 'reference') findings.push(...fdS02(text));
+    else na.push('WRT-FD-S02（只有参考页要求五节齐全）');
   } else if (genre === 'tech') {
     // 技术文章：三条 A 类。⚠️ 中文禁用词表**只能读 §2**（§3／§4 明令永不机检）
     const taText = readFileSync(join(ROOT, 'references', '文体-技术文章.md'), 'utf8');
