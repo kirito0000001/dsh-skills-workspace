@@ -1,8 +1,8 @@
 # DSH Skills Workspace
 
-三个 DeepSeek Harness（DSH）技能的工作副本 —— 平时用来迭代技能本身，改坏了从这里恢复：
+几个 DeepSeek Harness（DSH）技能的工作副本 —— 平时用来迭代技能本身，改坏了从这里恢复：
 
-**`zhihu` → `wiki-collect` → `wiki-write`**：先查别人走过的路，再把一手材料读成能引用的账本，最后写成别人看得懂的成稿。
+**`zhihu` → `wiki-collect-v2` → `wiki-write`**（旧版 `wiki-collect` 已归档到 `archive/`）：先查别人走过的路，再把一手材料读成能引用的账本，最后写成别人看得懂的成稿。
 
 本仓库采用 [MIT 许可证](./LICENSE)，文档与脚本均可自由使用、修改、再分发。
 
@@ -13,10 +13,11 @@
 | 技能 | 做什么 | 典型触发 |
 | --- | --- | --- |
 | **`zhihu`** | 动手前先查别人走过的路。固定流程：多轮检索建候选清单 → 统一研读知乎/CSDN/GitHub/官方文档 → 自己实跑验证。 | 「开始做」「动手」「查一下原因」「调研一下」 |
-| **`wiki-collect`** | 把一手材料（代码仓库、剧本与设定、旧稿、实验数据）读成《素材账本》+《设定表》+《缺口清单》，每条带可回溯定位、够核对的证据、能判真假的状态。 | 「先采集素材」「把这些材料整理成能引用的」「读一遍这个仓库」 |
+| **`wiki-collect-v2`** | 把一手材料读成《素材账本》：定位、状态、证据、冲突、缺口；先排功能清单与目录规划，再按节点采集。 | 「先采集素材」「给我建素材账本」「整理成能引用的」 |
+| `wiki-collect`（已过期） | 旧版采集技能，被 `wiki-collect-v2` 取代；只作历史参考，已移到 `archive/`，不再加载。 | — |
 | **`wiki-write`** | 把《素材账本》写成成稿：README、技术文章、设定集条目、剧本、小说、学习路径。负责重构、成文与验收。 | 「帮我写一篇」「写个 README」「这段读起来不清楚」「帮我改稿」 |
 
-三者是流水线关系：**检索**归 `zhihu`，**采集**归 `wiki-collect`，**成文**归 `wiki-write`。各守一段，不互相越界。
+三者是流水线关系：**检索**归 `zhihu`，**采集**归 `wiki-collect-v2`，**成文**归 `wiki-write`。各守一段，不互相越界。
 
 ---
 
@@ -26,20 +27,14 @@
 .
 ├── zhihu/
 │   └── SKILL.md                        # 检索与验证流程（单文件技能）
-├── wiki-collect/
-│   ├── SKILL.md                        # 主入口：路由到 references/ 下对应的 1–2 份
-│   ├── references/
-│   │   ├── 采集-代码.md                 # 按材料类型分的采集法
-│   │   ├── 采集-剧本与设定.md
-│   │   ├── 采集-旧稿与数据.md
-│   │   ├── 素材账本字段.md              # 账本/设定表/缺口清单的字段契约
-│   │   ├── 完成判据.md                  # 交付门
-│   │   ├── 冲突裁决.md                  # 材料互相矛盾时怎么判
-│   │   ├── 子代理.md                    # 大材料拆给子代理并行读
-│   │   ├── 问作者.md                    # 缺信息时该问什么
-│   │   └── 规则契约.md                  # 由规则表机械生成的索引
-│   └── tools/
-│       └── check.mjs                   # 账本机检（定位能否回原文、条数是否够）
+├── wiki-collect-v2/
+│   ├── SKILL.md                        # 作业单：5 步流程 + 插件 profile + 红线
+│   ├── templates/                      # 选题卡、账本、功能清单、目录规划、派单队列…
+│   ├── profiles/                       # 虚构类、旧稿与数据
+│   ├── check.mjs                       # 机检：结构、枚举、定位回扫、目录/功能覆盖
+│   └── CHANGELOG.md                    # 版本与实测依据
+├── archive/
+│   └── wiki-collect/                   # 旧版，已过期；不参与加载
 └── wiki-write/
     ├── SKILL.md
     ├── references/
@@ -67,7 +62,8 @@ DSH 的技能加载器只认 `<skills>/<技能名>/SKILL.md` 这一种路径（�
 
 ```bash
 git clone https://github.com/kirito0000001/dsh-skills-workspace.git
-# 然后把 zhihu/、wiki-collect/、wiki-write/ 三个目录放进你的 DSH skills 目录
+# 然后把 zhihu/、wiki-collect-v2/、wiki-write/ 三个目录放进你的 DSH skills 目录
+# archive/ 不要放进去
 ```
 
 `.gitignore` 与 `.git/` 放在技能根下不会被当成技能，也不影响加载。
@@ -77,8 +73,8 @@ git clone https://github.com/kirito0000001/dsh-skills-workspace.git
 参考文档零依赖；`tools/` 下的脚本需要 **Node.js**（脚本本身零第三方依赖）：
 
 ```bash
-# wiki-collect：机检账本
-node wiki-collect/tools/check.mjs --topic <专题目录> [--expect-entries N]
+# wiki-collect-v2：机检账本 + 定位回扫
+node wiki-collect-v2/check.mjs <专题目录> --profile plugin --src <项目根> --stats
 
 # wiki-write：生成发布版、校验发布不变式（两文件必须逐字节相同）
 node wiki-write/tools/publish.mjs --draft 04_草稿.md
@@ -95,7 +91,7 @@ node wiki-write/tools/gen-contract.mjs <草稿目录>
 
 ## 说明
 
-- 这两个 wiki 技能按**「日常档 / 改进档」**分档：日常档只交付成品，改进档才额外产出复盘与技能反馈。默认走日常档。
+- `wiki-collect-v2` 不分档：默认只做采集，交付账本、功能清单与目录规划；技能反馈只在试跑期按模板记录。
 - 仓库内容以中文写成，规则条文带编号（如 `COL-C25`、`WVR-17`、`WRT-TA-C01`），跨多个文件互相引用；改动规则表后建议跑一遍 `gen-contract.mjs` 与 `check.mjs`。
 - 这是一份仍在迭代中的工作副本，条文会随实战修订；不保证与任何发布版本一致。
 
