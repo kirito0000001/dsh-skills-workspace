@@ -2,7 +2,7 @@
 // =============================================================================
 // wiki-write 发布转换 · v0.4（2026-10-07）
 //
-// 解决的问题：接口 §7 要求「正文里的角标保留在校对版、发布版隐藏」，但**从没规定
+// 解决的问题：本技能要求「正文里的角标保留在校对版、发布版隐藏」，但**从没规定
 // 怎么隐藏**。实测后果：作者自己写正则隐藏角标，把正文里的 `delete[]`、`parts[]`、
 // `assets[].sha256` 三处 `[]` 一起吃掉了 —— **内容损伤，靠两版逐行对照才发现**。
 //
@@ -21,8 +21,9 @@
 // =============================================================================
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
-// ── 角标语法（v0.4 定义 · 接口 §7）──────────────────────────────────────────
-//   〔A-nn〕/〔B-nn〕/〔C-nn〕—— **全角六角括号**（U+3014 / U+3015）。
+// ── 角标语法（v0.4 定义 · v0.6 对齐 wiki-collect-v2）────────────────────────
+//   〔Qx-nn〕—— 账本条目 ID 原样（如 `Q1-01`、`Q4-17`）；**全角六角括号**（U+3014 / U+3015）。
+//   〔A-nn〕/〔B-nn〕/〔C-nn〕—— 旧稿形态，**仍识别**，只为不砸掉重跑旧稿的人。
 //
 // ⛔ 为什么不用 `[A-01]`（v0.3 的写法）：方括号在正文里到处都是 —— C++ 的
 //    `delete[]`、JSON 路径的 `assets[].sha256`、数组的 `parts[]`、Markdown 链接的
@@ -34,7 +35,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 //    留了空格也能删干净，但会留下一个多余空格；本脚本会对这种写法报 advisory。
 //
 // ── 册名（v0.5 新增 —— 账本分册逼出来的）────────────────────────────────────
-// ⛔ **一本账装不下时，`wiki-collect` 允许拆成多册**（`素材账本字段.md` §3：
+// ⛔ **一本账装不下时，`wiki-collect-v2` 允许拆成多册**（`素材账本字段.md` §3：
 //    「装不下就拆专题，不要扩位数」—— 每级上限 99 条）。拆了之后**三册的 `A-01` 是三个不同的东西**，
 //    所以跨册引用**必须带册名**：
 //      〔A-01〕          主册 `01_素材账本.md`（**册名可省** —— 绝大多数引用都是它）
@@ -42,13 +43,13 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 //      〔02 A-01〕       `02_素材账本-Q5Q6.md`
 //    **册名 = 文件名的第一段**（下划线之前）。
 // ⛔ **为什么必须治这个**：拆分那一轮，作者只能自创「续 A-01」这种写法 ——
-//    而 `COL-S16` 明令「**不许自造前缀**」，于是它删不掉，**实测 35 条 advisory**，
+//    而 采集侧明令「**不许自造前缀**」，于是它删不掉，**实测 35 条 advisory**，
 //    角标原样出现在发布版里给读者看。
-const MARK_RE = /〔(?:([0-9]{2}[a-z]?) )?([ABC]-\d{2})〕/g;
-const MARK_LOOSE_RE = /(^|[\s])〔(?:[0-9]{2}[a-z]? )?[ABC]-\d{2}〕/;
+const MARK_RE = /〔(?:([0-9]{2}[a-z]?) )?([QABC]\d{0,2}-\d{2})〕/g;
+const MARK_LOOSE_RE = /(^|[\s])〔(?:[0-9]{2}[a-z]? )?[QABC]\d{0,2}-\d{2}〕/;
 // ⛔ 括号里的内容：册名**可选**（主册不带）。第一次写成 `^([0-9]{2}[a-z]?) ?(…)$`
 //    —— **册名成了必需**，于是 `〔A-01〕` 这个最常见形态被判成"不是角标"（自检当场抓到）。
-const MARK_BODY_RE = /^(?:([0-9]{2}[a-z]?) )?([ABC]-\d{2})$/;
+const MARK_BODY_RE = /^(?:([0-9]{2}[a-z]?) )?([QABC]\d{0,2}-\d{2})$/;
 
 // HTML 注释 = 内部批注（写给采集/校对看的，不是给读者的）
 const COMMENT_AT_LINE_START_RE = /^[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n?/gm;
@@ -60,12 +61,12 @@ const FRONTMATTER_RE = /^(---\r?\n)([\s\S]*?)(\r?\n---[ \t]*\r?\n?)/;
 export function publish(text, { status = 'active' } = {}) {
   // ⛔ **先剥 UTF-8 BOM**（v0.5 补 —— 实测撞出来的）。
   //    PowerShell 5.1 的 `Set-Content -Encoding UTF8` **会写 BOM**，而 `FRONTMATTER_RE`
-  //    要求 `^(---` —— BOM 一挡就抛「找不到 frontmatter（接口 §2 要求恰好 5 键）」，
-  //    而草稿本身**完全合法**。与 `wiki-collect/tools/check.mjs` 那个
+  //    要求 `^(---` —— BOM 一挡就抛「找不到 frontmatter（需要恰好 5 键）」，
+  //    而草稿本身**完全合法**。与 `wiki-collect-v2/tools/check.mjs` 那个
   //    「UTF-16 被判成二进制」是**同一类病**：**工具写的字节，被另一个工具误判**。
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   const fm = FRONTMATTER_RE.exec(text);
-  if (!fm) throw new Error('找不到 frontmatter（接口 §2 要求恰好 5 键）');
+  if (!fm) throw new Error('找不到 frontmatter（需要恰好 5 键）');
   const [, open, head, close] = fm;
   let rest = text.slice(fm[0].length);
 
@@ -119,7 +120,7 @@ export function sanity(text) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; continue; }
-    if (inFence) continue; // COL-S14 的纪律：围栏代码块整块跳过
+    if (inFence) continue; // 围栏代码块整块跳过（采集侧纪律）
     // ⛔ **行内代码（反引号）里的 `##` 不是标题。** 这一条是**上线后立刻撞到的真实误报**：
     //    `（见 \`## 未知\` 一节）` 被当成了「标题黏在上一行」。**先剥行内代码再判。**
     const probe = line.replace(/`[^`]*`/g, '');
@@ -138,7 +139,7 @@ export function sanity(text) {
   return out;
 }
 
-// ── 自检（`COL-S15` 的纪律；`wiki-collect/规则契约.md` §5）────────────────────
+// ── 自检（自检不过则结果一律作废）────────────────────
 // 正样本 = 必须发生的变化；负样本 = 必须**逐字节不动**的东西。
 // ⚠️ 负样本 1 就是那次真实事故的回归测试。
 // ⚠️ HEAD 必须以 `---\n` **结尾**（不是 `---\n\n`）—— frontmatter 正则只吃到 `---` 后那一个
@@ -167,8 +168,13 @@ const FIXTURES = [
   // ── 册名（v0.5 新增 —— 账本分册逼出来的）────────────────────────────────────
   { name: '正7 带册名的角标被删（01b 续册）', body: '见〔01b A-01〕与〔A-02〕。\n', want: '见与。\n' },
   { name: '正8 带册名的角标被删（02 册）', body: '依据〔02 B-07〕。\n', want: '依据。\n' },
+  // ── 账本 ID（v0.6 —— 对齐 wiki-collect-v2 的 `Qx-nn`）────────────────────
+  { name: '正9 账本 ID 角标被删〔Q1-01〕', body: '同步间隔是 5 秒〔Q1-01〕。\n', want: '同步间隔是 5 秒。\n' },
+  { name: '正10 带册名的账本 ID 角标被删', body: '见〔01b Q1-01〕与〔Q2-07〕。\n', want: '见与。\n' },
+  { name: '负7 ⛔ 一位序号不是角标（`Q1-1` 不删）', body: '这不是角标〔Q1-1〕。\n',
+    want: '这不是角标〔Q1-1〕。\n' },
   // ⛔ 负5 是**实测形态**：拆分那一轮作者只能自创「续 A-01」——
-  //    而 `COL-S16` 明令「不许自造前缀」，它**删不掉**（实测 35 条 advisory）。
+  //    而 采集侧明令「不许自造前缀」，它**删不掉**（实测 35 条 advisory）。
   //    **本夹具的意义就是钉住"自创形态仍然不被认识"**，逼作者改用 `〔01b A-01〕`。
   { name: '负5 ⛔ 自创前缀「续 A-01」不被删（实测形态）', body: '见〔续 A-01〕。\n',
     want: '见〔续 A-01〕。\n' },
@@ -269,7 +275,7 @@ if (isMain) {
   if (failures.length > 0) {
     console.error(`selftest: FAIL（${checks} 项断言）`);
     for (const f of failures) console.error(`  ⛔ ${f}`);
-    console.error('⛔ 自检未过，本次结果一律作废（COL-S15）。');
+    console.error('⛔ 自检未过，本次结果一律作废。');
     process.exit(1);
   }
   console.log(`selftest: OK（${checks} 项断言，${FIXTURES.length} 个夹具）`);

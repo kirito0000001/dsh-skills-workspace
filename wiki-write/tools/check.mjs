@@ -6,9 +6,9 @@
 // **只有约 21 条（24%）现在就能写成不误报的检查器**，其余是五类缺口（B 语法缺失 /
 // C 级别定错 / D 引用悬空 / E 判据在别的产物层）。本文件**只做 A 类**，且**只做其中零歧义的**。
 //
-// ── 三条纪律（照诊断 §7 与 `wiki-collect` §12.2）─────────────────────────────
+// ── 三条纪律（照诊断 §7 与 `wiki-collect-v2` §12.2）─────────────────────────────
 // ① **`n/a` 必须和 `passed` 长得不一样** —— 不适用就计数打印，不许静默跳过。
-//    （静默跳过 = `COL-S09` 那种"空查"假绿灯。）
+//    （静默跳过 = 空查的假绿灯。）
 // ② **退出码语义要分开** —— `0`=无 major；`1`=有 major（作者缺陷）；`2`=用法错；`3`=**工具故障**。
 //    不许把"文件读不到"混进 `1` 里报成作者的缺陷。
 // ③ **不许把 `craft_default` 叫「第三级」以外的名字** —— `验收.md` §0 的「第三类」是**判据性质**，
@@ -98,7 +98,7 @@ export function rmS13(text) {
 }
 
 /** `WWK-S02`：`type` 只许六值闭集。
- *  ⛔ **闭集不许硬编码在本文件里** —— 规则原文写着「闭集只写在本处，脚本不许硬编码（接 `COL-R28`）」。
+ *  ⛔ **闭集不许硬编码在本文件里** —— 规则原文写着「闭集只写在本处，脚本不许硬编码」。
  *  所以本函数**从规则正文里把闭集解析出来**；解析不到 → 报工具故障，不报作者缺陷。 */
 export function readTypeClosedSet(ruleText) {
   const m = /只许六值闭集\s*`([^`]+)`/.exec(ruleText);
@@ -155,7 +155,7 @@ export function wwkS08(text) {
 // ── 技术文章（`WRT-TA-*`）────────────────────────────────────────────────────
 
 /** `WRT-TA-S10`：二级标题不得取自空词闭集（`背景`/`架构`/`结果`/`结论` 及其逐字对应）。
- *  ⛔ **闭集不许硬编码**（`COL-R28`）—— 从规则正文解析。
+ *  ⛔ **闭集不许硬编码**—— 从规则正文解析。
  *  ⚠️ 规则明写：「**判断依据是标题本身是否为空词，不是"标题好不好"**」→ 只做**逐字相等**。 */
 export function readEmptyHeadingSet(ruleText) {
   // ⚠️ 正文里是 `**不得取自空词闭集**（…）` —— `**` 夹在词与括号之间，
@@ -451,13 +451,13 @@ export function wvr19Topic(recText, deliverText) {
   return out;
 }
 
-// ── 自检（`COL-S15`：夹具先行，自检不过则结果一律作废）──────────────────────
+// ── 自检（自检不过则结果一律作废）──────────────────────
 // ⚠️ 负样本**照真实语料造**，不编。每条都注明它来自哪一次实测。
 const FIXTURES = [
   // WRT-RM-S11
   { rule: 'WRT-RM-S11', name: '正1 四级标题', text: '## a\n\n#### b\n', want: ['major'] },
   { rule: 'WRT-RM-S11', name: '负1 三级标题合法', text: '## a\n\n### b\n', want: [] },
-  // ⛔ 负2 来自实测：代码块里的 `#` 不是标题（`wiki-collect` 的 `sanity()` 栽过同类）
+  // ⛔ 负2 来自实测：代码块里的 `#` 不是标题（`wiki-collect-v2` 的 `sanity()` 栽过同类）
   { rule: 'WRT-RM-S11', name: '负2 ⛔ 围栏代码块里的 `####`（实测同类误报）',
     text: '## a\n\n```\n#### 这不是标题\n```\n', want: [] },
   { rule: 'WRT-RM-S11', name: '负3 行内反引号里的 `####`',
@@ -490,7 +490,7 @@ const FIXTURES = [
   // WWK-S06
   { rule: 'WWK-S06', name: '正1 两节都缺', text: '# T\n\n正文\n', want: ['major', 'major'] },
   { rule: 'WWK-S06', name: '负1 两节都在', text: '# T\n\n## 未知\n\n—\n\n## 不是\n\n—\n', want: [] },
-  // ⛔ 负2 来自实测：`## 未知` 出现在**行内代码**里时不算节（`wiki-collect` 的 `sanity()` 栽过）
+  // ⛔ 负2 来自实测：`## 未知` 出现在**行内代码**里时不算节（`wiki-collect-v2` 的 `sanity()` 栽过）
   { rule: 'WWK-S06', name: '负2 ⛔ 行内代码里的 `## 未知`（实测同类误报）',
     text: '# T\n\n## 未知\n\n—\n\n## 不是\n\n见 `## 未知` 一节。\n', want: [] },
 
@@ -693,7 +693,7 @@ if (isMain) {
   if (failures.length > 0) {
     console.error(`selftest: FAIL（${checks} 项断言）`);
     for (const f of failures) console.error(`  ⛔ ${f}`);
-    console.error('⛔ 自检未过，本次结果一律作废（COL-S15）。');
+    console.error('⛔ 自检未过，本次结果一律作废。');
     process.exit(3);                       // 工具故障，不是作者缺陷
   }
   console.log(`selftest: OK（${checks} 项断言，${FIXTURES.length} 个夹具）`);
