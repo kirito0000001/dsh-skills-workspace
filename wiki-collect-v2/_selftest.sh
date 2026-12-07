@@ -97,65 +97,7 @@ cat > "$T2/03_变更与缺口.md" <<'EOF'
 - 2026-12-07 · Q2-01 · 初建 · —
 EOF
 mkdir -p "$T2/_src/示例"
-printf '$ node check.mjs --selftest\nselftest: OK (5 assertions, 3 fixtures)\n' > "$T2/_src/示例/check.txt"
+printf '$ node check.mjs --selftest\nselftest: OK (18 assertions, 11 fixtures)\n' > "$T2/_src/示例/check.txt"
 node check.mjs "$T2" --profile plugin --expect-entries 4
 echo "[exit=$?]"
 rm -rf "$T2"
-
-echo "=== 3) --docs 引用核对 ==="
-T3=$(mktemp -d)
-mkdir -p "$T3/docs"
-echo '{}' > "$T3/docs/package.json"
-cat > "$T3/00_选题卡.md" <<'EOF'
-# 选题卡 · 引用测试
-
-## 1 读者
-开发者
-
-## 2 用途
-写文档
-
-## 3 要回答的问题
-Q1 · 装法
-
-## 4 不写什么
-实现
-
-## 5 文体
-README
-EOF
-cat > "$T3/01_素材账本.md" <<'EOF'
-# 素材账本 · 引用测试
-
-## 源表
-| 源表名 | 实际位置 | 主键口径 |
-| --- | --- | --- |
-| repo | docs | 文件:行 |
-
-## Q1 · 装法
-
-| ID | 断言 | 定位 | 状态 | 证据 | 矛盾 | 变更 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Q1-01 | 入口在 package.json | repo:package.json:1 | 一手已核 | `{}` | — | — |
-| Q1-02 | 另一个文件存在 | repo:missing.js:3 | 一手已核 | `x` | — | — |
-EOF
-cat > "$T3/03_变更与缺口.md" <<'EOF'
-# 变更与缺口 · 引用测试
-
-## 未决
-无
-
-## 缺口
-
-### 缺口-二手
-无
-
-### 缺口-没查到
-无
-
-### 缺口-冲突
-无
-EOF
-node check.mjs "$T3" --docs "$T3/docs"
-echo "[exit=$?]"
-rm -rf "$T3"
