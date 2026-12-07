@@ -4,7 +4,7 @@
  *
  * 用法:
  *   node check.mjs <专题目录> [--profile plugin|fiction|generic]
- *                            [--docs <被引目录>] [--expect-entries N]
+ *                            [--expect-entries N]
  *   node check.mjs --selftest
  *   node check.mjs --implemented
  *
@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-const VERSION = "2.3.4";
+const VERSION = "2.3.5";
 const STATUS = ["一手已核", "自测", "二手线索", "待复审", "已推翻"];
 const ENTRY_COLS = ["ID", "断言", "定位", "状态", "证据", "矛盾"];
 const OPTIONAL_COLS = ["版本", "变更"];
@@ -96,7 +96,6 @@ const RULES = [
   ["WCV-NUM-03", "major", "阶梯单调或倍数关系被违反"],
   ["WCV-NUM-04", "advisory", "数值声明语法不对或操作数取不到"],
   ["WCV-COUNT-01", "major", "账本条目数与期望不符"],
-  ["WCV-REF-01", "advisory", "定位在 --docs 下找不到对应文件"],
 ];
 
 function add(list, level, id, file, line, msg, evidence = "") {
@@ -894,21 +893,6 @@ function checkExamples(topic, list) {
   }
 }
 
-function checkRefs(topic, docs, list, ledgerLocations) {
-  const root = path.resolve(docs);
-  for (const loc of ledgerLocations) {
-    const m = /^([^:：]+)[:：](.+)$/.exec(loc);
-    if (!m) continue;
-    let rel = m[2].replace(/:\d+(?:-\d+)?$/, "").replace(/#.*$/, "").trim();
-    if (!/[\\/]/.test(rel) && !/\.[A-Za-z0-9]{1,6}$/.test(rel)) continue;
-    rel = rel.replace(/\\/g, "/");
-    const target = path.join(root, rel);
-    if (!fs.existsSync(target)) {
-      add(list, "advisory", "WCV-REF-01", target, 0, `定位「${loc}」在 --docs 下找不到对应文件`);
-    }
-  }
-}
-
 function runCheck(topicInput, opts = {}) {
   const list = [];
   const topic = path.resolve(topicInput);
@@ -933,7 +917,6 @@ function runCheck(topicInput, opts = {}) {
   } else if (profile === "fiction") {
     checkFiction(topic, list);
   }
-  if (opts.docs) checkRefs(topic, opts.docs, list, ledger.locations || []);
   if (opts.expectEntries !== undefined && opts.expectEntries !== null && opts.expectEntries !== ledger.entries) {
     add(list, "major", "WCV-COUNT-01", path.join(topic, "01_素材账本.md"), 0, `条目数 ${ledger.entries} ≠ 期望 ${opts.expectEntries}`);
   }
@@ -1161,7 +1144,6 @@ function main(argv) {
     else if (a === "--selftest") mode = "selftest";
     else if (a === "--implemented") mode = "implemented";
     else if (a === "--profile") opts.profile = argv[++k];
-    else if (a === "--docs") opts.docs = argv[++k];
     else if (a === "--src") opts.src = argv[++k];
     else if (a === "--stats") opts.stats = true;
     else if (a === "--expect-entries") opts.expectEntries = Number(argv[++k]);
@@ -1201,7 +1183,7 @@ function main(argv) {
 function usage() {
   return [
     `wiki-collect-v2 checker v${VERSION}`,
-    "usage: node check.mjs <topic> [--profile plugin|fiction|generic] [--src <项目根>] [--docs <dir>] [--expect-entries N] [--stats]",
+    "usage: node check.mjs <topic> [--profile plugin|fiction|generic] [--src <项目根>] [--expect-entries N] [--stats]",
     "       node check.mjs --selftest | --implemented | --help",
     "exit: 0 ok, 1 major, 2 usage",
   ].join("\n");
