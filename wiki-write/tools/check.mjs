@@ -441,10 +441,10 @@ export function wrc17(draftText, ledgerText, book) {
   const out = [];
   const ids = new Set();
   for (const line of ledgerText.split(/\r?\n/)) {
-    const m = /^\|\s*`?([QABC]\d{0,2}-\d{2})`?\s*\|/.exec(line);
+    const m = /^\|\s*`?([QABC]\d{0,2}-\d{2,3})`?\s*\|/.exec(line);
     if (m) ids.add(m[1]);
   }
-  const RE = /〔(?:(\d{2}[a-z]?) )?([QABC]\d{0,2}-\d{2})〕/g;
+  const RE = /〔(?:(\d{2}[a-z]?) )?([QABC]\d{0,2}-\d{2,3})〕/g;
   let skipped = 0;
   draftText.split(/\r?\n/).forEach((line, i) => {
     for (const m of line.matchAll(RE)) {
@@ -684,6 +684,9 @@ const FIXTURES = [
   { rule: 'WRC-17', name: '负1 ⛔ 角标指向不存在的条目（拼错／已删）',
     text: '同步是增量的〔Q9-99〕。\n',
     set: ['| ID | 断言 |\n| --- | --- |\n| Q1-01 | 增量 |\n', undefined], want: ['major'] },
+  { rule: 'WRC-17', name: '正2 三位序号也能回指（实测形态 Q5-117）',
+    text: '索引在 asset-index.json〔Q5-117〕。\n',
+    set: ['| ID | 断言 |\n| --- | --- |\n| Q5-117 | 索引 |\n', undefined], want: [] },
   { rule: 'WRC-17', name: '负2 别的册的角标不在本册账本里查（n/a，不误报）',
     text: '见〔01b Q1-01〕。\n',
     set: ['| ID | 断言 |\n| --- | --- |\n| Q1-01 | 增量 |\n', '02'], want: [] },
